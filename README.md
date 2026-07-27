@@ -74,3 +74,4 @@ ETL standardizes all sources into:
 ## Notes
 - ETL never fabricates unavailable source fields; missing values remain null and are surfaced in warnings.
 - Full mapping assumptions and metric definitions are documented in `docs/methodology.md`.
+- Dataset roles, attribution, and licensing notes are documented in `docs/data_sources.md`.

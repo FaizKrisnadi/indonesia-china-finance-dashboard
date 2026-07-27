@@ -460,6 +460,29 @@ def render_home_page() -> None:
             """
         )
 
+    with st.expander("🗂️ Data sources and attribution", expanded=False):
+        st.markdown(
+            """
+            **Project-level development finance:** AidData's *Global Chinese Development
+            Finance Dataset, Version 3.0*, filtered to Indonesia and used under the
+            [Open Data Commons Attribution License (ODC-By) 1.0]
+            (https://opendatacommons.org/licenses/by/1-0/).
+
+            **Project-level foreign direct investment:** the American Enterprise Institute
+            and The Heritage Foundation's *China Global Investment Tracker*, using the
+            dashboard's Indonesia investment extract.
+
+            **Context and validation only:** aggregate investment-realization series from
+            BPS-Statistics Indonesia and Indonesia's Ministry of Investment/BKPM, together
+            with aggregate reference data from Bank Indonesia and the IMF. These sources do
+            not generate the dashboard's project-level rows or project rankings.
+
+            No World Bank indicator is currently included in the data pipeline. Source
+            institutions retain rights in their respective datasets and do not necessarily
+            endorse this independent dashboard or its analysis.
+            """
+        )
+
     with st.expander("📚 How to cite", expanded=False):
         st.markdown(
             """
