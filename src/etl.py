@@ -34,7 +34,6 @@ EXCLUDED_SOURCES = {
     "bps_fdi_china_2015_2023.xlsx",
     "bps_fdi_country_2000_2024_combined.xlsx",
     "BI_FDI In Indonesia By Country Of Origin.xls",
-    "Geographical Spead [Spreadsheet].xlsx",
     ENRICHMENT_FILENAME,
 }
 

@@ -1,6 +1,6 @@
 {
   "generated_at_utc": "2026-02-12T19:03:11.242159+00:00",
-  "raw_file_count": 9,
+  "raw_file_count": 8,
   "row_count": 528,
   "warning_count": 1,
   "warnings": [
@@ -66,18 +66,6 @@
       "rows_in_source": 78,
       "rows_loaded": 0,
       "rows_excluded": 78,
-      "rows_used_for_enrichment": 0,
-      "province_missing_pct": null,
-      "coordinate_missing_pct": null,
-      "note": "excluded_from_project_level"
-    },
-    {
-      "source_file": "data/raw/Geographical Spead [Spreadsheet].xlsx",
-      "role": "excluded",
-      "parser_used": "excel_default(sheet=0,header=0)",
-      "rows_in_source": 38,
-      "rows_loaded": 0,
-      "rows_excluded": 38,
       "rows_used_for_enrichment": 0,
       "province_missing_pct": null,
       "coordinate_missing_pct": null,

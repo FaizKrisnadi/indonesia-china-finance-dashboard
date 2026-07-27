@@ -9,7 +9,6 @@ Project-level canonical dataset is built from primary sources only:
 Excluded from primary rows:
 - `BI_FDI In Indonesia By Country Of Origin.xls`
 - `ChinaGlobalProjectDetails.xlsx`
-- `Geographical Spead [Spreadsheet].xlsx`
 - `IMF DIP.csv`
 - `bps_fdi_china_2015_2023.xlsx`
 - `bps_fdi_country_2000_2024_combined.xlsx`
@@ -18,12 +17,11 @@ Optional enrichment source (does not add primary rows):
 - `ChinaGlobalProjectDetails.xlsx`
 
 ## Raw Files Discovered
-- Count: 9
+- Count: 8
 - `data/raw/AidDatasGlobalChineseDevelopmentFinanceDataset_v3.0.xlsx`
 - `data/raw/BI_FDI In Indonesia By Country Of Origin.xls`
 - `data/raw/China-Global-Investment-Tracker-2024-Fall-public.xlsx`
 - `data/raw/ChinaGlobalProjectDetails.xlsx`
-- `data/raw/Geographical Spead [Spreadsheet].xlsx`
 - `data/raw/IMF DIP.csv`
 - `data/raw/bps_fdi_china_2015_2023.xlsx`
 - `data/raw/bps_fdi_country_2000_2024_combined.xlsx`
@@ -37,7 +35,6 @@ Optional enrichment source (does not add primary rows):
 | `data/raw/cgit_indonesia_investments_2006_2025.xlsx` | `primary` | `excel_default(sheet=0,header=0)` | 94 | 94 | 0 | 0 |  |
 | `data/raw/ChinaGlobalProjectDetails.xlsx` | `enrichment` | `excel_default(sheet=0,header=0)` | 400 | 0 | 400 | 0 | optional_enrichment_only |
 | `data/raw/BI_FDI In Indonesia By Country Of Origin.xls` | `excluded` | `excel_default(sheet=0,header=0)` | 78 | 0 | 78 | 0 | excluded_from_project_level |
-| `data/raw/Geographical Spead [Spreadsheet].xlsx` | `excluded` | `excel_default(sheet=0,header=0)` | 38 | 0 | 38 | 0 | excluded_from_project_level |
 | `data/raw/IMF DIP.csv` | `excluded` | `csv(header=0)` | 2 | 0 | 2 | 0 | excluded_from_project_level |
 | `data/raw/bps_fdi_china_2015_2023.xlsx` | `excluded` | `excel_default(sheet=0,header=0)` | 9 | 0 | 9 | 0 | excluded_from_project_level |
 | `data/raw/bps_fdi_country_2000_2024_combined.xlsx` | `excluded` | `excel_default(sheet=0,header=0)` | 825 | 0 | 825 | 0 | excluded_from_project_level |
