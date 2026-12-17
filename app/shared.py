@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 import sys
 from pathlib import Path
@@ -16,17 +17,24 @@ except ModuleNotFoundError:
     from theme import apply_global_styles, get_theme_colors
 
 try:
-    from src.model import CANONICAL_FIELDS, coerce_projects_schema, load_data_quality
+    from src.model import (
+        CANONICAL_FIELDS,
+        load_data_quality,
+    )
+    from src.model import (
+        load_projects_with_source as model_load_projects_with_source,
+    )
 except ModuleNotFoundError:
     repo_root = Path(__file__).resolve().parents[1]
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
-    from src.model import CANONICAL_FIELDS, coerce_projects_schema, load_data_quality
-
-try:
-    import duckdb
-except ImportError:  # pragma: no cover
-    duckdb = None
+    from src.model import (
+        CANONICAL_FIELDS,
+        load_data_quality,
+    )
+    from src.model import (
+        load_projects_with_source as model_load_projects_with_source,
+    )
 
 
 def _empty_projects() -> pd.DataFrame:
@@ -36,36 +44,7 @@ def _empty_projects() -> pd.DataFrame:
 def load_projects_with_source(
     processed_dir: Path = Path("data/processed"),
 ) -> tuple[pd.DataFrame, str]:
-    csv_path = processed_dir / "projects_canonical.csv"
-    parquet_path = processed_dir / "projects_canonical.parquet"
-    db_path = processed_dir / "projects.duckdb"
-
-    if csv_path.exists():
-        try:
-            projects = pd.read_csv(csv_path)
-            return coerce_projects_schema(projects), "csv"
-        except Exception:  # noqa: BLE001
-            pass
-
-    if parquet_path.exists():
-        try:
-            projects = pd.read_parquet(parquet_path)
-            return coerce_projects_schema(projects), "parquet"
-        except Exception:  # noqa: BLE001
-            pass
-
-    if db_path.exists() and duckdb is not None:
-        try:
-            connection = duckdb.connect(str(db_path), read_only=True)
-            try:
-                projects = connection.execute("SELECT * FROM projects").df()
-            finally:
-                connection.close()
-            return coerce_projects_schema(projects), "duckdb"
-        except Exception:  # noqa: BLE001
-            pass
-
-    return _empty_projects(), "empty"
+    return model_load_projects_with_source(processed_dir)
 
 
 def load_projects(processed_dir: Path = Path("data/processed")) -> pd.DataFrame:
@@ -376,7 +355,43 @@ def render_trust_metadata_strip(
     filtered: pd.DataFrame,
     quality_report: dict[str, Any],
 ) -> None:
-    return
+    total_rows = len(projects)
+    shown_rows = len(filtered)
+    generated_at = quality_report.get("generated_at_utc", "N/A")
+    generated_ts = pd.to_datetime(generated_at, errors="coerce", utc=True)
+    generated_label = (
+        generated_ts.strftime("%Y-%m-%d %H:%M UTC") if pd.notna(generated_ts) else str(generated_at)
+    )
+
+    def _missing_pct(frame: pd.DataFrame, column: str) -> float:
+        if frame.empty or column not in frame.columns:
+            return 100.0
+        return float((frame[column].isna().mean() * 100).round(1))
+
+    pills = [
+        f"Rows: {shown_rows:,}/{total_rows:,}",
+        f"Last ETL: {generated_label}",
+        f"Warnings: {int(quality_report.get('warning_count', 0))}",
+    ]
+    if page_key in {"home", "overview"}:
+        pills.append(f"Committed Missing: {_missing_pct(filtered, 'committed_usd'):.1f}%")
+        pills.append(f"Disbursed Missing: {_missing_pct(filtered, 'disbursed_usd'):.1f}%")
+    elif page_key == "spatial":
+        pills.append(f"Province Missing: {_missing_pct(filtered, 'province'):.1f}%")
+        pills.append(f"Latitude Missing: {_missing_pct(filtered, 'latitude'):.1f}%")
+    elif page_key == "finance_delivery":
+        pills.append(f"Approval Date Missing: {_missing_pct(filtered, 'approval_date'):.1f}%")
+        pills.append(f"Disbursed Missing: {_missing_pct(filtered, 'disbursed_usd'):.1f}%")
+    elif page_key == "impact_friction":
+        pills.append(f"Status Missing: {_missing_pct(filtered, 'status'):.1f}%")
+        pills.append(f"Province Missing: {_missing_pct(filtered, 'province'):.1f}%")
+
+    strip_html = (
+        '<div class="trust-strip">'
+        + "".join(f'<span class="trust-pill">{html.escape(pill)}</span>' for pill in pills)
+        + "</div>"
+    )
+    st.markdown(strip_html, unsafe_allow_html=True)
 
 
 def set_filter_to_all(projects: pd.DataFrame, field: str) -> None:
@@ -425,7 +440,7 @@ def render_current_view_bar(projects: pd.DataFrame) -> None:
         st.markdown("**Current View**")
         if active_entries:
             pills = "".join(
-                f'<span class="current-view-pill">{label}: {value}</span>'
+                f'<span class="current-view-pill">{html.escape(str(label))}: {html.escape(str(value))}</span>'
                 for _, label, value in active_entries
             )
             st.markdown(pills, unsafe_allow_html=True)
@@ -540,4 +555,36 @@ def apply_global_filters(projects: pd.DataFrame, filters: dict[str, list[Any]]) 
 
 
 def render_data_quality_panel(projects: pd.DataFrame, quality_report: dict[str, Any]) -> None:
-    return
+    st.caption(
+        "Raw files: "
+        f"{quality_report.get('raw_file_count', 0)} | "
+        f"Rows: {quality_report.get('row_count', len(projects))} | "
+        f"Warnings: {quality_report.get('warning_count', 0)} | "
+        f"Source: {get_loaded_source_label()}"
+    )
+
+    warnings = quality_report.get("warnings", [])
+    if warnings:
+        warning_frame = pd.DataFrame(warnings)
+        st.markdown("**ETL Warnings**")
+        st.dataframe(warning_frame, width="stretch", hide_index=True)
+    else:
+        st.success("No ETL warnings were recorded.")
+
+    source_loads = quality_report.get("source_loads", [])
+    if source_loads:
+        source_frame = pd.DataFrame(source_loads)
+        st.markdown("**Source Load Audit**")
+        st.dataframe(source_frame, width="stretch", hide_index=True)
+
+    missing_pct = quality_report.get("missing_pct", {})
+    if missing_pct:
+        missing_frame = (
+            pd.DataFrame(
+                [{"field": field, "missing_pct": pct} for field, pct in missing_pct.items()]
+            )
+            .sort_values("missing_pct", ascending=False)
+            .reset_index(drop=True)
+        )
+        st.markdown("**Missingness by Canonical Field (%)**")
+        st.dataframe(missing_frame, width="stretch", hide_index=True)

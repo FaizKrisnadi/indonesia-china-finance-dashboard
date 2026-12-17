@@ -20,6 +20,8 @@ AIDDATA_SHEET = "GCDF_3.0"
 AIDDATA_HEADER = 0
 
 CGIT_TRACKER_FILENAME = "China-Global-Investment-Tracker-2024-Fall-public.xlsx"
+CGIT_TRACKER_SHEET = "Dataset 1"
+CGIT_TRACKER_HEADER = 5
 CGIT_INDONESIA_FILENAME = "cgit_indonesia_investments_2006_2025.xlsx"
 ENRICHMENT_FILENAME = "ChinaGlobalProjectDetails.xlsx"
 
@@ -86,7 +88,6 @@ PROVINCE_CANDIDATES = [
     "Available ADM1 Level",
     "Province",
     "State/Province",
-    "Region",
     "Project Location",
     "Location",
     "ADM1",
@@ -106,7 +107,6 @@ LATITUDE_CANDIDATES = [
     "latitude",
     "Lat",
     "lat",
-    "Y",
     "y_coord",
 ]
 
@@ -116,9 +116,30 @@ LONGITUDE_CANDIDATES = [
     "Lon",
     "lng",
     "Long",
-    "X",
     "x_coord",
 ]
+
+STATUS_CANONICAL_MAP: dict[str, str] = {
+    "completion": "operational",
+    "completed": "operational",
+    "operational": "operational",
+    "implementation": "implementation",
+    "construction": "implementation",
+    "in progress": "implementation",
+    "pipeline: commitment": "approved",
+    "commitment": "approved",
+    "committed": "approved",
+    "approved": "approved",
+    "pipeline: pledge": "pledged",
+    "pledge": "pledged",
+    "pledged": "pledged",
+    "suspended": "stalled",
+    "stalled": "stalled",
+    "on hold": "stalled",
+    "delayed": "delayed",
+    "cancelled": "cancelled",
+    "canceled": "cancelled",
+}
 
 
 @dataclass(slots=True)
@@ -190,15 +211,20 @@ def _find_column(frame: pd.DataFrame, candidates: list[str]) -> str | None:
         normalized = _normalize_column_name(candidate)
         if normalized in lookup:
             return lookup[normalized]
-
-    for candidate in candidates:
-        normalized = _normalize_column_name(candidate)
-        if not normalized:
-            continue
-        for normalized_column, original in lookup.items():
-            if normalized in normalized_column or normalized_column in normalized:
-                return original
     return None
+
+
+def normalize_status(value: Any) -> Any:
+    if pd.isna(value):
+        return pd.NA
+    cleaned = re.sub(r"\s+", " ", str(value).strip())
+    if not cleaned:
+        return pd.NA
+    return STATUS_CANONICAL_MAP.get(cleaned.lower(), cleaned.lower())
+
+
+def normalize_status_series(series: pd.Series) -> pd.Series:
+    return series.map(normalize_status).astype("string")
 
 
 def _get_column(frame: pd.DataFrame, candidates: list[str]) -> pd.Series:
@@ -371,6 +397,35 @@ def _frame_from_rows(rows: list[list[Any]], header_row: int) -> pd.DataFrame:
     return _strip_column_whitespace(frame)
 
 
+HEADER_KEYWORDS = (
+    "country",
+    "recipient",
+    "host",
+    "year",
+    "sector",
+    "investor",
+    "contractor",
+    "title",
+    "project",
+    "amount",
+    "quantity",
+    "status",
+    "province",
+    "month",
+)
+
+
+def _is_numeric_like(value: str) -> bool:
+    cleaned = value.replace(",", "").replace("$", "").replace("%", "").strip()
+    if not cleaned:
+        return False
+    try:
+        float(cleaned)
+        return True
+    except ValueError:
+        return False
+
+
 def _non_unnamed_column_count(columns: list[Any]) -> int:
     count = 0
     for column in columns:
@@ -379,8 +434,23 @@ def _non_unnamed_column_count(columns: list[Any]) -> int:
             continue
         if value.lower().startswith("unnamed"):
             continue
+        if _is_numeric_like(value):
+            continue
         count += 1
     return count
+
+
+def _header_quality_score(columns: list[Any]) -> tuple[int, int]:
+    named_count = _non_unnamed_column_count(columns)
+    keyword_hits = 0
+    for column in columns:
+        value = "" if pd.isna(column) else str(column).strip()
+        if not value or value.lower().startswith("unnamed") or _is_numeric_like(value):
+            continue
+        normalized = _normalize_column_name(value)
+        if any(keyword in normalized for keyword in HEADER_KEYWORDS):
+            keyword_hits += 1
+    return keyword_hits, named_count
 
 
 def _read_xlsx_sheet_header(path: Path, sheet_name: str, header_row: int) -> tuple[pd.DataFrame, str]:
@@ -401,8 +471,7 @@ def _read_xlsx_sheet_header(path: Path, sheet_name: str, header_row: int) -> tup
 def _scan_xlsx_for_best_parse(path: Path) -> tuple[pd.DataFrame, str]:
     best_frame: pd.DataFrame | None = None
     best_parser = ""
-    best_score = -1
-    best_rows = -1
+    best_key: tuple[int, int, int] = (-1, -1, -1)
 
     with zipfile.ZipFile(path) as archive:
         shared = _xlsx_shared_strings(archive)
@@ -416,13 +485,15 @@ def _scan_xlsx_for_best_parse(path: Path) -> tuple[pd.DataFrame, str]:
 
             for header in range(0, 9):
                 frame = _frame_from_rows(rows, header)
-                score = _non_unnamed_column_count(frame.columns.tolist())
+                keyword_hits, named_count = _header_quality_score(frame.columns.tolist())
                 row_count = len(frame)
-                if score > best_score or (score == best_score and row_count > best_rows):
+                candidate_key = (keyword_hits, named_count, row_count)
+                if candidate_key > best_key:
                     best_frame = frame
-                    best_score = score
-                    best_rows = row_count
-                    best_parser = f"excel_fallback_scan(sheet={sheet_name},header={header},score={score})"
+                    best_key = candidate_key
+                    best_parser = (
+                        f"excel_fallback_scan(sheet={sheet_name},header={header},score={named_count})"
+                    )
 
     if best_frame is None:
         raise ValueError(f"Failed to parse {path.name} using xlsx fallback scan.")
@@ -433,8 +504,7 @@ def _scan_xlsx_for_best_parse(path: Path) -> tuple[pd.DataFrame, str]:
 def _scan_excel_with_pandas(path: Path) -> tuple[pd.DataFrame, str]:
     best_frame: pd.DataFrame | None = None
     best_parser = ""
-    best_score = -1
-    best_rows = -1
+    best_key: tuple[int, int, int] = (-1, -1, -1)
 
     workbook = pd.ExcelFile(path)
     for sheet_name in workbook.sheet_names:
@@ -444,13 +514,15 @@ def _scan_excel_with_pandas(path: Path) -> tuple[pd.DataFrame, str]:
             except Exception:  # noqa: BLE001
                 continue
 
-            score = _non_unnamed_column_count(frame.columns.tolist())
+            keyword_hits, named_count = _header_quality_score(frame.columns.tolist())
             row_count = len(frame)
-            if score > best_score or (score == best_score and row_count > best_rows):
+            candidate_key = (keyword_hits, named_count, row_count)
+            if candidate_key > best_key:
                 best_frame = frame
-                best_score = score
-                best_rows = row_count
-                best_parser = f"excel_fallback_scan(sheet={sheet_name},header={header},score={score})"
+                best_key = candidate_key
+                best_parser = (
+                    f"excel_fallback_scan(sheet={sheet_name},header={header},score={named_count})"
+                )
 
     if best_frame is None:
         raise ValueError(f"Failed to parse {path.name} using excel fallback scan.")
@@ -458,11 +530,28 @@ def _scan_excel_with_pandas(path: Path) -> tuple[pd.DataFrame, str]:
     return best_frame, best_parser
 
 
+def _headers_look_invalid(
+    frame: pd.DataFrame,
+    expected_columns: list[str] | None = None,
+) -> bool:
+    if frame.empty or len(frame.columns) == 0:
+        return True
+
+    total_cols = len(frame.columns)
+    named_cols = _non_unnamed_column_count(frame.columns.tolist())
+    min_named = 1 if total_cols == 1 else max(2, (total_cols + 1) // 2)
+    if named_cols < min_named:
+        return True
+
+    return bool(expected_columns and _find_column(frame, expected_columns) is None)
+
+
 def read_raw_file(
     path: Path,
     warnings: list[ETLWarning],
     fixed_sheet: str | None = None,
     fixed_header: int | None = None,
+    expected_columns: list[str] | None = None,
 ) -> tuple[pd.DataFrame, str]:
     suffix = path.suffix.lower()
 
@@ -494,8 +583,21 @@ def read_raw_file(
             raise
 
     try:
-        frame = pd.read_excel(path, sheet_name=0, header=0)
-        return _strip_column_whitespace(frame), "excel_default(sheet=0,header=0)"
+        frame = _strip_column_whitespace(pd.read_excel(path, sheet_name=0, header=0))
+        if not _headers_look_invalid(frame, expected_columns=expected_columns):
+            return frame, "excel_default(sheet=0,header=0)"
+
+        if suffix == ".xlsx":
+            scanned, parser = _scan_xlsx_for_best_parse(path)
+        else:
+            scanned, parser = _scan_excel_with_pandas(path)
+
+        scanned = _strip_column_whitespace(scanned)
+        if _header_quality_score(scanned.columns.tolist()) > _header_quality_score(
+            frame.columns.tolist()
+        ):
+            return scanned, parser
+        return frame, "excel_default(sheet=0,header=0)"
     except Exception as exc:  # noqa: BLE001
         if suffix == ".xlsx":
             frame, parser = _scan_xlsx_for_best_parse(path)
@@ -611,6 +713,27 @@ def _finalize_schema(
     for column in NUMERIC_FIELDS:
         standardized[column] = pd.to_numeric(standardized[column], errors="coerce")
 
+    invalid_lat = standardized["latitude"].notna() & (
+        (standardized["latitude"] < -90.0) | (standardized["latitude"] > 90.0)
+    )
+    invalid_lon = standardized["longitude"].notna() & (
+        (standardized["longitude"] < -180.0) | (standardized["longitude"] > 180.0)
+    )
+    if invalid_lat.any() or invalid_lon.any():
+        warnings.append(
+            ETLWarning(
+                source_file=source_file,
+                warning_type="invalid_coordinates",
+                message=(
+                    f"Nullified out-of-range coordinates (latitude: {int(invalid_lat.sum())}, "
+                    f"longitude: {int(invalid_lon.sum())})."
+                ),
+            )
+        )
+        standardized.loc[invalid_lat, "latitude"] = pd.NA
+        standardized.loc[invalid_lon, "longitude"] = pd.NA
+
+    standardized["status"] = normalize_status_series(standardized["status"])
     standardized["year"] = pd.to_numeric(standardized["year"], errors="coerce").astype("Int64")
 
     invalid_finance = ~standardized["finance_type"].isin(["DF", "FDI"])
@@ -631,23 +754,41 @@ def _generate_deterministic_ids(
     standardized: pd.DataFrame,
     source_file: str,
     country_series: pd.Series,
+    *,
+    id_namespace: str | None = None,
 ) -> pd.DataFrame:
     frame = standardized.copy()
     missing_id = frame["project_id"].isna() | frame["project_id"].astype("string").str.strip().eq("")
     if not missing_id.any():
         return frame
 
+    namespace = id_namespace if id_namespace is not None else source_file
     names = frame["project_name"].astype("string").fillna("")
     years = frame["year"].astype("string").fillna("")
     countries = country_series.astype("string").fillna("")
+    sectors = frame["sector"].astype("string").fillna("")
+    committed = pd.to_numeric(frame["committed_usd"], errors="coerce")
 
+    group_counts: dict[str, int] = {}
     generated: list[str] = []
     for idx in frame.index:
         if not bool(missing_id.loc[idx]):
             generated.append(str(frame.loc[idx, "project_id"]))
             continue
 
-        payload = f"{source_file}|{names.loc[idx]}|{years.loc[idx]}|{countries.loc[idx]}"
+        amount = committed.loc[idx]
+        amount_key = f"{float(amount):.2f}" if pd.notna(amount) else ""
+        base_payload = (
+            f"{namespace}|"
+            f"{str(names.loc[idx]).strip().lower()}|"
+            f"{str(years.loc[idx]).strip()}|"
+            f"{str(countries.loc[idx]).strip().lower()}|"
+            f"{str(sectors.loc[idx]).strip().lower()}|"
+            f"{amount_key}"
+        )
+        seq = group_counts.get(base_payload, 0)
+        group_counts[base_payload] = seq + 1
+        payload = f"{base_payload}|{seq}"
         hash_value = hashlib.sha1(payload.encode("utf-8")).hexdigest()[:16]
         generated.append(f"gen_{hash_value}")
 
@@ -730,7 +871,9 @@ def _standardize_aiddata(
         _get_column(
             filtered,
             [
+                "Actual Implementation Start Date (MM/DD/YYYY)",
                 "Actual Implementation Start Date",
+                "Implementation Start Date (MM/DD/YYYY)",
                 "Implementation Start Date",
                 "Actual Construction Start Date",
                 "Construction Start Date",
@@ -741,6 +884,7 @@ def _standardize_aiddata(
         _get_column(
             filtered,
             [
+                "Planned Implementation Start Date (MM/DD/YYYY)",
                 "Planned Implementation Start Date",
                 "Planned Construction Start Date",
                 "Planned Start Date",
@@ -750,12 +894,16 @@ def _standardize_aiddata(
     )
     standardized["construction_start_date"] = actual_start.combine_first(planned_start)
     standardized["financial_close_date"] = _parse_dates(
-        _get_column(filtered, ["Financial Close Date", "Loan Signing Date"])
+        _get_column(
+            filtered,
+            ["Financial Close Date (MM/DD/YYYY)", "Financial Close Date", "Loan Signing Date"],
+        )
     )
     actual_completion = _parse_dates(
         _get_column(
             filtered,
             [
+                "Actual Completion Date (MM/DD/YYYY)",
                 "Actual Completion Date",
                 "Actual Project Completion Date",
             ],
@@ -765,6 +913,7 @@ def _standardize_aiddata(
         _get_column(
             filtered,
             [
+                "Planned Completion Date (MM/DD/YYYY)",
                 "Planned Completion Date",
                 "Expected Completion Date",
             ],
@@ -801,8 +950,8 @@ def _standardize_aiddata(
             "longitude",
             "numeric",
         ),
-        ("Status", "status", "direct"),
-        ("Commitment Date (nearest match)", "approval_date", "parse_date_any"),
+        ("Status", "status", "canonical_status_map"),
+        ("Commitment Date (MM/DD/YYYY)", "approval_date", "parse_date_any"),
         (
             "Actual Implementation Start Date -> Planned Start Date",
             "construction_start_date",
@@ -830,7 +979,7 @@ def _standardize_aiddata(
         ),
         ("Commitment Year", "year", "numeric"),
         (
-            "source_file + project_name + year + country",
+            "source_file + project_name + year + country + sector + committed_usd + seq",
             "project_id",
             "deterministic_hash_if_missing",
         ),
@@ -855,8 +1004,8 @@ def _standardize_cgit_tracker(
     standardized["project_id"] = pd.NA
     standardized["project_name"] = _coalesce_series(
         [
+            _get_column(filtered, ["Investor", "Investor/Contractor", "Investor or Builder"]),
             _get_column(filtered, ["Transaction Party"]),
-            _get_column(filtered, ["Investor/Contractor", "Investor", "Investor or Builder"]),
         ],
         index=filtered.index,
     )
@@ -876,12 +1025,17 @@ def _standardize_cgit_tracker(
     standardized["year"] = _to_numeric_clean(_get_column(filtered, ["Year"]))
 
     standardized = _finalize_schema(standardized, source_file, warnings)
-    standardized = _generate_deterministic_ids(standardized, source_file, country_series)
+    standardized = _generate_deterministic_ids(
+        standardized,
+        source_file,
+        country_series,
+        id_namespace="cgit",
+    )
 
     mapping_rows = [
         ("(generated)", "project_id", "deterministic_hash_if_missing"),
         (
-            "Transaction Party | Investor/Contractor | Investor | Investor or Builder",
+            "Investor | Investor/Contractor | Investor or Builder | Transaction Party",
             "project_name",
             "coalesce_string",
         ),
@@ -935,7 +1089,12 @@ def _standardize_cgit_indonesia(
     standardized["year"] = _to_numeric_clean(_get_column(filtered, ["Year"]))
 
     standardized = _finalize_schema(standardized, source_file, warnings)
-    standardized = _generate_deterministic_ids(standardized, source_file, country_series)
+    standardized = _generate_deterministic_ids(
+        standardized,
+        source_file,
+        country_series,
+        id_namespace="cgit",
+    )
 
     mapping_rows = [
         ("(generated)", "project_id", "deterministic_hash_if_missing"),
@@ -974,10 +1133,26 @@ def _optional_enrichment_frame(
     enrich["latitude"] = _to_numeric_clean(_get_column(filtered, ["Latitude"]))
     enrich["longitude"] = _to_numeric_clean(_get_column(filtered, ["Longitude"]))
     enrich["status"] = _get_column(filtered, ["Status"])
-    enrich["approval_date"] = _parse_dates(_get_column(filtered, ["Commitment Date"]))
-    enrich["construction_start_date"] = _parse_dates(_get_column(filtered, ["Implementation Start Date"]))
-    enrich["financial_close_date"] = _parse_dates(_get_column(filtered, ["Financial Close Date"]))
-    enrich["operation_date"] = _parse_dates(_get_column(filtered, ["Actual Completion Date"]))
+    enrich["approval_date"] = _parse_dates(
+        _get_column(filtered, ["Commitment Date (MM/DD/YYYY)", "Commitment Date"])
+    )
+    enrich["construction_start_date"] = _parse_dates(
+        _get_column(
+            filtered,
+            [
+                "Actual Implementation Start Date (MM/DD/YYYY)",
+                "Actual Implementation Start Date",
+                "Implementation Start Date (MM/DD/YYYY)",
+                "Implementation Start Date",
+            ],
+        )
+    )
+    enrich["financial_close_date"] = _parse_dates(
+        _get_column(filtered, ["Financial Close Date (MM/DD/YYYY)", "Financial Close Date"])
+    )
+    enrich["operation_date"] = _parse_dates(
+        _get_column(filtered, ["Actual Completion Date (MM/DD/YYYY)", "Actual Completion Date"])
+    )
     enrich["committed_usd"] = _coalesce_series(
         [
             _to_numeric_clean(_get_column(filtered, ["Adjusted Amount (Nominal USD)"])),
@@ -1200,9 +1375,13 @@ def _write_methodology(
             "",
             "## Rules",
             "- AidData is always parsed from sheet `GCDF_3.0` with header row `0`.",
+            "- CGIT global tracker is parsed from sheet `Dataset 1` (Investments) with header row `5`, and shares the `cgit` deterministic ID namespace with the Indonesia CGIT extract so overlapping 2006–2024 deals deduplicate without double-counting.",
+            "- Column matching uses exact normalized names only (no fuzzy substring fallback).",
+            "- Geographic coordinates outside `[-90, 90]` latitude or `[-180, 180]` longitude are rejected as null.",
+            "- Source statuses are mapped to the canonical lowercase taxonomy (`operational`, `implementation`, `approved`, `pledged`, `delayed`, `stalled`, `cancelled`).",
             "- Indonesia-only filter is applied to each included source using available country/recipient/host fields.",
-            "- Unknown values remain null (no-fabrication policy).",
-            "- Deterministic IDs are generated only when source project ID is missing.",
+            "- Unknown values remain null (no-fabrication policy); AidData GCDF 3.0 has no disbursement field so `disbursed_usd` remains null.",
+            "- Deterministic IDs hash namespace, investor/project name, year, country, sector, committed amount, and within-group occurrence index when source project ID is missing.",
         ]
     )
 
@@ -1212,6 +1391,9 @@ def _write_methodology(
 def run_etl(
     raw_dir: Path = Path("data/raw"),
     out_dir: Path = Path("data/processed"),
+    *,
+    strict: bool = False,
+    methodology_path: Path | None = Path("docs/methodology.md"),
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     warnings: list[ETLWarning] = []
     source_loads: list[SourceLoadStat] = []
@@ -1263,6 +1445,13 @@ def run_etl(
                     fixed_sheet=AIDDATA_SHEET,
                     fixed_header=AIDDATA_HEADER,
                 )
+            elif source_name == CGIT_TRACKER_FILENAME:
+                frame, parser = read_raw_file(
+                    path,
+                    warnings,
+                    fixed_sheet=CGIT_TRACKER_SHEET,
+                    fixed_header=CGIT_TRACKER_HEADER,
+                )
             else:
                 frame, parser = read_raw_file(path, warnings)
         except Exception as exc:  # noqa: BLE001
@@ -1313,6 +1502,22 @@ def run_etl(
         primary_frames.append(standardized)
         rows_loaded = len(standardized)
         province_missing_pct, coordinate_missing_pct = _source_missingness(standardized)
+
+        if rows_loaded == 0:
+            zero_msg = (
+                f"Primary source loaded 0 Indonesia rows out of {rows_in} source rows "
+                f"(parser={parser})."
+            )
+            warnings.append(
+                ETLWarning(
+                    source_file=str(path),
+                    warning_type="primary_source_zero_rows",
+                    message=zero_msg,
+                )
+            )
+            logger.warning("Primary source %s yielded zero rows: %s", source_name, zero_msg)
+            if strict:
+                raise ValueError(f"{source_name}: {zero_msg}")
 
         logger.info(
             "Loaded source file=%s rows=%s parser=%s role=primary",
@@ -1452,7 +1657,8 @@ def run_etl(
 
     quality_report = _build_quality_report(projects, raw_files, warnings, source_loads)
     _write_outputs(projects, quality_report, out_dir)
-    _write_methodology(raw_files, source_loads, audits)
+    if methodology_path is not None:
+        _write_methodology(raw_files, source_loads, audits, output_path=methodology_path)
 
     return projects, quality_report
 
@@ -1461,13 +1667,22 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run ETL for project-level canonical dataset")
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
     parser.add_argument("--out-dir", type=Path, default=Path("data/processed"))
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail loudly if any present primary source yields zero Indonesia rows.",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = parse_args()
-    projects, quality_report = run_etl(raw_dir=args.raw_dir, out_dir=args.out_dir)
+    projects, quality_report = run_etl(
+        raw_dir=args.raw_dir,
+        out_dir=args.out_dir,
+        strict=args.strict,
+    )
     logger.info(
         "ETL complete. rows=%s files=%s warnings=%s",
         len(projects),

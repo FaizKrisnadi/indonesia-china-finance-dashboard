@@ -1,13 +1,13 @@
 {
-  "generated_at_utc": "2026-02-12T19:03:11.242159+00:00",
+  "generated_at_utc": "2026-12-17T12:11:43.538687+00:00",
   "raw_file_count": 9,
-  "row_count": 528,
+  "row_count": 531,
   "warning_count": 1,
   "warnings": [
     {
-      "source_file": "data/raw/China-Global-Investment-Tracker-2024-Fall-public.xlsx",
-      "warning_type": "missing_country_filter_columns",
-      "message": "No country/recipient/host column found; all rows excluded by Indonesia-only rule."
+      "source_file": "data/raw/BI_FDI In Indonesia By Country Of Origin.xls",
+      "warning_type": "excluded_source_read_error",
+      "message": "Source is excluded from canonical rows; row count could not be inspected. Error: `Import python-calamine` failed.  Use pip, conda, or your preferred package management tool to install the python-calamine package."
     }
   ],
   "source_loads": [
@@ -26,13 +26,13 @@
     {
       "source_file": "data/raw/China-Global-Investment-Tracker-2024-Fall-public.xlsx",
       "role": "primary",
-      "parser_used": "excel_default(sheet=0,header=0)",
-      "rows_in_source": 2329,
-      "rows_loaded": 0,
-      "rows_excluded": 2329,
+      "parser_used": "excel_fixed(sheet=Dataset 1,header=5)",
+      "rows_in_source": 2324,
+      "rows_loaded": 88,
+      "rows_excluded": 2236,
       "rows_used_for_enrichment": 0,
-      "province_missing_pct": null,
-      "coordinate_missing_pct": null,
+      "province_missing_pct": 100.0,
+      "coordinate_missing_pct": 100.0,
       "note": ""
     },
     {
@@ -62,14 +62,14 @@
     {
       "source_file": "data/raw/BI_FDI In Indonesia By Country Of Origin.xls",
       "role": "excluded",
-      "parser_used": "excel_default(sheet=0,header=0)",
-      "rows_in_source": 78,
+      "parser_used": "excluded",
+      "rows_in_source": 0,
       "rows_loaded": 0,
-      "rows_excluded": 78,
+      "rows_excluded": 0,
       "rows_used_for_enrichment": 0,
       "province_missing_pct": null,
       "coordinate_missing_pct": null,
-      "note": "excluded_from_project_level"
+      "note": "excluded_from_project_level; row_count_unavailable (`Import python-calamine` failed.  Use pip, conda, or your preferred package management tool to install the python-calamine package.)"
     },
     {
       "source_file": "data/raw/Geographical Spead [Spreadsheet].xlsx",
@@ -127,15 +127,15 @@
     "sector": 0.0,
     "province": 100.0,
     "district": 100.0,
-    "latitude": 82.77,
+    "latitude": 100.0,
     "longitude": 100.0,
-    "status": 17.23,
-    "approval_date": 17.23,
-    "construction_start_date": 62.88,
+    "status": 17.7,
+    "approval_date": 17.7,
+    "construction_start_date": 63.09,
     "financial_close_date": 100.0,
-    "operation_date": 58.33,
-    "committed_usd": 13.45,
-    "disbursed_usd": 30.68,
+    "operation_date": 58.57,
+    "committed_usd": 13.37,
+    "disbursed_usd": 100.0,
     "year": 0.0
   }
 }

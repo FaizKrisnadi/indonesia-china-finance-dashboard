@@ -8,11 +8,6 @@ import pandas as pd
 
 from src.etl import CANONICAL_FIELDS, DATE_FIELDS, NUMERIC_FIELDS
 
-try:
-    import duckdb
-except ImportError:  # pragma: no cover
-    duckdb = None
-
 
 def _empty_projects() -> pd.DataFrame:
     return pd.DataFrame(columns=CANONICAL_FIELDS)
@@ -46,37 +41,32 @@ def coerce_projects_schema(frame: pd.DataFrame) -> pd.DataFrame:
     return projects
 
 
-def load_projects(processed_dir: Path = Path("data/processed")) -> pd.DataFrame:
-    db_path = processed_dir / "projects.duckdb"
-    parquet_path = processed_dir / "projects_canonical.parquet"
+def load_projects_with_source(
+    processed_dir: Path = Path("data/processed"),
+) -> tuple[pd.DataFrame, str]:
     csv_path = processed_dir / "projects_canonical.csv"
+    parquet_path = processed_dir / "projects_canonical.parquet"
 
-    if db_path.exists() and duckdb is not None:
+    if csv_path.exists():
         try:
-            connection = duckdb.connect(str(db_path), read_only=True)
-            try:
-                projects = connection.execute("SELECT * FROM projects").df()
-            finally:
-                connection.close()
-            return coerce_projects_schema(projects)
+            projects = pd.read_csv(csv_path)
+            return coerce_projects_schema(projects), "csv"
         except Exception:  # noqa: BLE001
             pass
 
     if parquet_path.exists():
         try:
             projects = pd.read_parquet(parquet_path)
-            return coerce_projects_schema(projects)
+            return coerce_projects_schema(projects), "parquet"
         except Exception:  # noqa: BLE001
             pass
 
-    if csv_path.exists():
-        try:
-            projects = pd.read_csv(csv_path)
-            return coerce_projects_schema(projects)
-        except Exception:  # noqa: BLE001
-            pass
+    return _empty_projects(), "empty"
 
-    return _empty_projects()
+
+def load_projects(processed_dir: Path = Path("data/processed")) -> pd.DataFrame:
+    projects, _ = load_projects_with_source(processed_dir)
+    return projects
 
 
 def load_data_quality(processed_dir: Path = Path("data/processed")) -> dict[str, Any]:
@@ -163,6 +153,8 @@ def apply_filters(projects: pd.DataFrame, filters: dict[str, list[Any]]) -> pd.D
     }
 
     for filter_name, column in field_map.items():
+        if column not in filtered.columns:
+            continue
         selected_values = filters.get(filter_name, [])
         if selected_values:
             filtered = filtered[filtered[column].isin(selected_values)]
