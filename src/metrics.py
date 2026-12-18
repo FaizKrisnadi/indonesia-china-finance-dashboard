@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from src.etl import normalize_status_series
+
 RISK_WEIGHTS = {
     "cancelled": 1.0,
     "stalled": 0.8,
@@ -50,13 +52,13 @@ def add_time_to_implementation_days(projects: pd.DataFrame) -> pd.DataFrame:
 def province_year_exposure(projects: pd.DataFrame) -> pd.DataFrame:
     province = _series_or_na(projects, "province").astype("string")
     disbursed = _to_numeric(_series_or_na(projects, "disbursed_usd")).fillna(0.0)
-    status = _series_or_na(projects, "status").astype("string").str.lower()
+    status = normalize_status_series(_series_or_na(projects, "status"))
 
     source_year = _to_numeric(_series_or_na(projects, "year"))
     approval_year = pd.to_datetime(_series_or_na(projects, "approval_date"), errors="coerce").dt.year
     year = source_year.fillna(approval_year).astype("Int64")
 
-    active_mask = ~status.isin(["cancelled", "stalled"])
+    active_mask = ~status.isin(["cancelled", "stalled"]).fillna(False)
 
     exposure = pd.DataFrame(
         {
@@ -107,7 +109,7 @@ def compute_status_risk_index(
 ) -> float | None | pd.DataFrame:
     risk_weights = weights or RISK_WEIGHTS
 
-    status = _series_or_na(projects, "status").astype("string").str.lower()
+    status = normalize_status_series(_series_or_na(projects, "status"))
     weight = status.map(risk_weights).fillna(0.0)
 
     exposure = _to_numeric(_series_or_na(projects, "committed_usd"))

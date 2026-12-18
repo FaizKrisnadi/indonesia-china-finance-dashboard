@@ -6,6 +6,7 @@ from src.metrics import (
     add_realization_rate,
     add_time_to_implementation_days,
     compute_status_risk_index,
+    overall_realization_rate,
     province_year_exposure,
     sector_concentration_shares,
 )
@@ -86,3 +87,33 @@ def test_sector_concentration_handles_zero_total_value() -> None:
 
     assert len(concentration) == 2
     assert concentration["share"].isna().all()
+
+
+def test_status_risk_index_and_exposure_treat_suspended_as_stalled() -> None:
+    frame = pd.DataFrame(
+        {
+            "province": ["A", "A"],
+            "year": [2021, 2021],
+            "committed_usd": [100.0, 100.0],
+            "disbursed_usd": [100.0, 50.0],
+            "status": ["Completion", "Suspended"],
+        }
+    )
+
+    risk_index = compute_status_risk_index(frame)
+    exposure = province_year_exposure(frame)
+
+    assert risk_index is not None
+    assert round(risk_index, 2) == 40.0
+    assert exposure.loc[0, "province_year_exposure"] == 100.0
+
+
+def test_overall_realization_rate_returns_none_when_disbursed_is_all_null() -> None:
+    frame = pd.DataFrame(
+        {
+            "committed_usd": [100.0, 200.0],
+            "disbursed_usd": [None, None],
+        }
+    )
+
+    assert overall_realization_rate(frame) is None

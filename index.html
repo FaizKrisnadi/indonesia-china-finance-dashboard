@@ -6,12 +6,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Indonesia-China Finance Dashboard</title>
   <meta name="description"
-    content="Interactive dashboard tracking $159B of Chinese Development Finance and Foreign Direct Investment in Indonesia.">
+    content="Interactive dashboard tracking Chinese Development Finance and Foreign Direct Investment in Indonesia.">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"
+    crossorigin="anonymous" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"
+    integrity="sha384-cCVCZkAjYNxaYKbM8lsArLznDF/SvMFr1jcZrvOpSTCa0W40ZAdLzHCEulnUa5i7"
+    crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH"
+    crossorigin="anonymous"></script>
 </head>
 
 <body>
@@ -73,9 +79,9 @@
       <div class="page active" id="page-home">
         <section class="hero">
           <div class="hero-inner">
-            <h1>Where Is <span class="highlight">$159 Billion</span> of Chinese Capital Going in Indonesia?</h1>
+            <h1>Where Is <span class="highlight" id="heroHeadlineAmount">—</span> of Chinese Capital Going in Indonesia?</h1>
             <p class="hero-tagline">
-              Tracking 25 years of China-origin development finance and foreign direct investment
+              Tracking China-origin development finance and foreign direct investment
               flowing into Indonesia — from commitment to delivery, mapped across provinces and sectors.
             </p>
             <div class="hero-stats" id="heroStats"></div>
@@ -91,15 +97,15 @@
             <div class="chart-row">
               <div class="chart-block">
                 <div class="chart-title">Capital Commitments Over Time</div>
-                <div class="chart-subtitle">Committed value by year, all finance types, USD</div>
+                <div class="chart-subtitle">Committed value by year, all finance types, nominal USD</div>
                 <div id="homeYearChart" style="height:280px"></div>
-                <div class="chart-source">Source: AidData, China Global Investment Tracker</div>
+                <div class="chart-source">Source: AidData GCDF v3.0, China Global Investment Tracker</div>
               </div>
               <div class="chart-block">
                 <div class="chart-title">Portfolio by Sector</div>
-                <div class="chart-subtitle">Top 8 sectors by committed capital</div>
+                <div class="chart-subtitle">Top 8 sectors by committed capital, nominal USD</div>
                 <div id="homeSectorChart" style="height:280px"></div>
-                <div class="chart-source">Source: AidData, CGIT, BPS</div>
+                <div class="chart-source">Source: AidData GCDF v3.0, China Global Investment Tracker</div>
               </div>
             </div>
 
@@ -111,13 +117,11 @@
             <div class="cta-grid">
               <div class="cta-card" data-nav="df">
                 <h3>Development Finance →</h3>
-                <p>437 projects · $111B committed · Spatial distribution, sector trends, and delivery analysis of
-                  Chinese official flows.</p>
+                <p id="ctaDfSummary">Loading Development Finance portfolio summary…</p>
               </div>
               <div class="cta-card" data-nav="fdi">
                 <h3>Foreign Direct Investment →</h3>
-                <p>91 deals · $48B in value · Map FDI hotspots, analyze sector concentration, and explore the largest
-                  deals.</p>
+                <p id="ctaFdiSummary">Loading Foreign Direct Investment portfolio summary…</p>
               </div>
             </div>
 
@@ -166,11 +170,11 @@
             <!-- Trend -->
             <div class="subsection-label">Capital Flow <span class="tag">TREND</span></div>
             <div class="chart-block">
-              <div class="chart-title">Committed vs Disbursed</div>
-              <div class="chart-subtitle">Annual capital flow comparison, USD</div>
+              <div class="chart-title" id="dfTrendTitle">Annual Commitments</div>
+              <div class="chart-subtitle" id="dfTrendSubtitle">Annual committed capital, nominal USD (AidData GCDF v3.0 does not report disbursements)</div>
               <div id="dfTrendChart" style="height:320px"></div>
               <div class="chart-source" id="dfTrendSource">Source: AidData Global Chinese Development Finance Dataset
-                v3.0</div>
+                v3.0 (nominal USD)</div>
             </div>
 
             <hr class="section-divider">
@@ -179,7 +183,7 @@
             <div class="subsection-label">Sector Analysis <span class="tag">BREAKDOWN</span></div>
             <div class="chart-block">
               <div class="chart-title">Top Sectors by Value</div>
-              <div class="chart-subtitle">Committed capital, USD</div>
+              <div class="chart-subtitle">Committed capital, nominal USD</div>
               <div id="dfSectorBar" style="height:380px"></div>
             </div>
             <div class="chart-block">
@@ -211,15 +215,15 @@
             <div class="subsection-label">Geography <span class="tag">SPATIAL</span></div>
             <div id="dfSpatialNarrative"></div>
             <div class="map-block">
-              <div class="chart-title">Provincial Distribution</div>
-              <div class="chart-subtitle">Bubble size represents total project value</div>
+              <div class="chart-title">Provincial Distribution (2000–2023 Report)</div>
+              <div class="chart-subtitle">Bubble size represents total reported project value (constant 2024 USD billions, 38 provinces)</div>
               <div id="dfMap" class="map-frame"></div>
-              <div class="chart-source">Source: AidData; province boundaries approximate</div>
+              <div class="chart-source">Source: AidData et al. (June 2025), constant 2024 USD; province centroids approximate</div>
             </div>
 
             <div class="chart-block">
               <div class="chart-title">Capital by Region</div>
-              <div class="chart-subtitle">Aggregate value by island group, USD billions</div>
+              <div class="chart-subtitle">Aggregate value by island group, constant 2024 USD billions</div>
               <div id="dfRegionBar" style="height:280px"></div>
             </div>
 
@@ -277,10 +281,10 @@
             <!-- Map -->
             <div class="subsection-label">Investment Map <span class="tag">SPATIAL</span></div>
             <div class="map-block">
-              <div class="chart-title">FDI Project Locations</div>
-              <div class="chart-subtitle">Each marker represents a tracked investment deal</div>
+              <div class="chart-title" id="fdiMapTitle">FDI Regional Capital Distribution</div>
+              <div class="chart-subtitle" id="fdiMapSubtitle">Regional CAPEX aggregates (constant 2024 USD billions); project-level CGIT records do not include verified coordinates</div>
               <div id="fdiMap" class="map-frame"></div>
-              <div class="chart-source">Source: China Global Investment Tracker</div>
+              <div class="chart-source" id="fdiMapSource">Source: AidData et al. (June 2025), regional CAPEX aggregates in constant 2024 USD ($13.92B not geographically specified)</div>
             </div>
 
             <hr class="section-divider">
@@ -290,12 +294,12 @@
             <div class="chart-row">
               <div class="chart-block">
                 <div class="chart-title">FDI by Sector</div>
-                <div class="chart-subtitle">Committed value, USD</div>
+                <div class="chart-subtitle">Committed value, nominal USD</div>
                 <div id="fdiSectorChart" style="height:320px"></div>
               </div>
               <div class="chart-block">
                 <div class="chart-title">Annual Deal Flow</div>
-                <div class="chart-subtitle">Deal count and value over time</div>
+                <div class="chart-subtitle">Deal count and committed value (nominal USD) over time</div>
                 <div id="fdiYearChart" style="height:320px"></div>
               </div>
             </div>
@@ -306,9 +310,9 @@
             <div class="subsection-label">Sector Trends <span class="tag">TIME SERIES</span></div>
             <div class="chart-block">
               <div class="chart-title">FDI Sector Evolution</div>
-              <div class="chart-subtitle">Committed capital by sector over time, stacked area, USD</div>
+              <div class="chart-subtitle">Committed capital by sector over time, stacked area, nominal USD</div>
               <div id="fdiSectorTrendChart" style="height:360px"></div>
-              <div class="chart-source">Source: CGIT</div>
+              <div class="chart-source">Source: China Global Investment Tracker (nominal USD)</div>
             </div>
 
             <hr class="section-divider">
@@ -318,7 +322,7 @@
             <div id="fdiDealsNarrative"></div>
             <div class="table-block">
               <div class="table-title">Top FDI Deals</div>
-              <div class="table-subtitle">Ranked by committed value · click headers to sort</div>
+              <div class="table-subtitle">Ranked by committed value (nominal USD) · click headers to sort</div>
               <div class="table-scroll">
                 <table class="data-table" id="fdiDealsTable">
                   <thead>
@@ -341,9 +345,9 @@
             <div class="subsection-label">Regional Distribution <span class="tag">GEOGRAPHY</span></div>
             <div class="chart-block">
               <div class="chart-title">FDI by Island Group</div>
-              <div class="chart-subtitle">Total value by approximate geographic region, USD</div>
+              <div class="chart-subtitle">Reported Chinese FDI CAPEX by region, constant 2024 USD billions (including Not Specified)</div>
               <div id="fdiRegionChart" style="height:280px"></div>
-              <div class="chart-source">Source: CGIT; regions derived from coordinates</div>
+              <div class="chart-source">Source: AidData et al. (June 2025), Balancing Risk and Reward; constant 2024 USD</div>
             </div>
           </div>
         </section>

@@ -38,6 +38,11 @@ try:
         status_mix,
         summarize_exposure_vs_friction,
     )
+    from src.report_data import (
+        get_df_report_provinces,
+        get_province_coords,
+        get_region_coords,
+    )
 except ModuleNotFoundError:
     repo_root = Path(__file__).resolve().parents[1]
     if str(repo_root) not in sys.path:
@@ -54,99 +59,16 @@ except ModuleNotFoundError:
         status_mix,
         summarize_exposure_vs_friction,
     )
+    from src.report_data import (
+        get_df_report_provinces,
+        get_province_coords,
+        get_region_coords,
+    )
 
 
-DF_REPORT_PROJECTS = [
-    {"region": "Sumatra", "province_name": "Aceh", "project_value_2024_usd_b": 0.23, "project_count": 12, "per_capita_2024_usd": 42.20},
-    {"region": "Nusa Tenggara", "province_name": "Bali", "project_value_2024_usd_b": 0.60, "project_count": 7, "per_capita_2024_usd": 135.07},
-    {"region": "Sumatra", "province_name": "Bangka Belitung Islands", "project_value_2024_usd_b": 0.00, "project_count": 0, "per_capita_2024_usd": 0.00},
-    {"region": "Java", "province_name": "Banten", "project_value_2024_usd_b": 4.28, "project_count": 22, "per_capita_2024_usd": 344.05},
-    {"region": "Sumatra", "province_name": "Bengkulu", "project_value_2024_usd_b": 0.36, "project_count": 3, "per_capita_2024_usd": 168.86},
-    {"region": "Java", "province_name": "Central Java", "project_value_2024_usd_b": 5.56, "project_count": 12, "per_capita_2024_usd": 146.75},
-    {"region": "Kalimantan", "province_name": "Central Kalimantan", "project_value_2024_usd_b": 0.03, "project_count": 1, "per_capita_2024_usd": 11.01},
-    {"region": "Papua", "province_name": "Central Papua", "project_value_2024_usd_b": 0.00, "project_count": 2, "per_capita_2024_usd": None},
-    {"region": "Sulawesi", "province_name": "Central Sulawesi", "project_value_2024_usd_b": 5.76, "project_count": 15, "per_capita_2024_usd": 1844.92},
-    {"region": "Java", "province_name": "East Java", "project_value_2024_usd_b": 3.42, "project_count": 22, "per_capita_2024_usd": 81.90},
-    {"region": "Kalimantan", "province_name": "East Kalimantan", "project_value_2024_usd_b": 0.27, "project_count": 5, "per_capita_2024_usd": 66.51},
-    {"region": "Nusa Tenggara", "province_name": "East Nusa Tenggara", "project_value_2024_usd_b": 0.02, "project_count": 2, "per_capita_2024_usd": 4.28},
-    {"region": "Sulawesi", "province_name": "Gorontalo", "project_value_2024_usd_b": 0.00, "project_count": 1, "per_capita_2024_usd": 1.30},
-    {"region": "Papua", "province_name": "Highland Papua", "project_value_2024_usd_b": 0.00, "project_count": 0, "per_capita_2024_usd": None},
-    {"region": "Java", "province_name": "Jakarta Special Capital Region", "project_value_2024_usd_b": 3.53, "project_count": 21, "per_capita_2024_usd": 330.54},
-    {"region": "Sumatra", "province_name": "Jambi", "project_value_2024_usd_b": 0.00, "project_count": 1, "per_capita_2024_usd": 0.43},
-    {"region": "Sumatra", "province_name": "Lampung", "project_value_2024_usd_b": 0.03, "project_count": 2, "per_capita_2024_usd": 3.24},
-    {"region": "Maluku Islands", "province_name": "Maluku", "project_value_2024_usd_b": 0.02, "project_count": 1, "per_capita_2024_usd": 12.38},
-    {"region": "Kalimantan", "province_name": "North Kalimantan", "project_value_2024_usd_b": 0.02, "project_count": 1, "per_capita_2024_usd": 21.32},
-    {"region": "Maluku Islands", "province_name": "North Maluku", "project_value_2024_usd_b": 0.71, "project_count": 6, "per_capita_2024_usd": 523.21},
-    {"region": "Sulawesi", "province_name": "North Sulawesi", "project_value_2024_usd_b": 0.42, "project_count": 6, "per_capita_2024_usd": 155.90},
-    {"region": "Sumatra", "province_name": "North Sumatra", "project_value_2024_usd_b": 3.17, "project_count": 25, "per_capita_2024_usd": 203.56},
-    {"region": "Papua", "province_name": "Papua", "project_value_2024_usd_b": 0.02, "project_count": 2, "per_capita_2024_usd": 5.31},
-    {"region": "Sumatra", "province_name": "Riau", "project_value_2024_usd_b": 0.30, "project_count": 2, "per_capita_2024_usd": 44.36},
-    {"region": "Sumatra", "province_name": "Riau Islands", "project_value_2024_usd_b": 0.26, "project_count": 1, "per_capita_2024_usd": 117.18},
-    {"region": "Kalimantan", "province_name": "South Kalimantan", "project_value_2024_usd_b": 0.41, "project_count": 4, "per_capita_2024_usd": 94.78},
-    {"region": "Papua", "province_name": "South Papua", "project_value_2024_usd_b": 0.00, "project_count": 0, "per_capita_2024_usd": None},
-    {"region": "Sulawesi", "province_name": "South Sulawesi", "project_value_2024_usd_b": 0.58, "project_count": 5, "per_capita_2024_usd": 61.32},
-    {"region": "Sumatra", "province_name": "South Sumatra", "project_value_2024_usd_b": 7.04, "project_count": 9, "per_capita_2024_usd": 797.14},
-    {"region": "Sulawesi", "province_name": "Southeast Sulawesi", "project_value_2024_usd_b": 1.46, "project_count": 2, "per_capita_2024_usd": 521.81},
-    {"region": "Papua", "province_name": "Southwest Papua", "project_value_2024_usd_b": 0.00, "project_count": 0, "per_capita_2024_usd": None},
-    {"region": "Java", "province_name": "Special Region of Yogyakarta", "project_value_2024_usd_b": 0.01, "project_count": 5, "per_capita_2024_usd": 2.68},
-    {"region": "Java", "province_name": "West Java", "project_value_2024_usd_b": 6.58, "project_count": 24, "per_capita_2024_usd": 130.79},
-    {"region": "Kalimantan", "province_name": "West Kalimantan", "project_value_2024_usd_b": 0.53, "project_count": 6, "per_capita_2024_usd": 93.18},
-    {"region": "Nusa Tenggara", "province_name": "West Nusa Tenggara", "project_value_2024_usd_b": 0.06, "project_count": 3, "per_capita_2024_usd": 11.28},
-    {"region": "Papua", "province_name": "West Papua", "project_value_2024_usd_b": 3.69, "project_count": 5, "per_capita_2024_usd": 3063.52},
-    {"region": "Sulawesi", "province_name": "West Sulawesi", "project_value_2024_usd_b": 0.00, "project_count": 0, "per_capita_2024_usd": 0.00},
-    {"region": "Sumatra", "province_name": "West Sumatra", "project_value_2024_usd_b": 0.23, "project_count": 2, "per_capita_2024_usd": 39.97},
-]
-
-DF_PROVINCE_COORD_FALLBACK = {
-    "Aceh": (5.55, 95.32),
-    "Bali": (-8.65, 115.22),
-    "Bangka Belitung Islands": (-2.13, 106.11),
-    "Banten": (-6.12, 106.15),
-    "Bengkulu": (-3.79, 102.26),
-    "Central Java": (-6.99, 110.42),
-    "Central Kalimantan": (-2.21, 113.92),
-    "Central Papua": (-3.40, 135.50),
-    "Central Sulawesi": (-0.89, 119.87),
-    "East Java": (-7.25, 112.75),
-    "East Kalimantan": (-0.50, 117.15),
-    "East Nusa Tenggara": (-10.17, 123.61),
-    "Gorontalo": (0.54, 123.06),
-    "Highland Papua": (-4.10, 138.90),
-    "Jakarta Special Capital Region": (-6.20, 106.82),
-    "Jambi": (-1.61, 103.61),
-    "Lampung": (-5.43, 105.26),
-    "Maluku": (-3.69, 128.18),
-    "North Kalimantan": (2.84, 117.37),
-    "North Maluku": (0.78, 127.38),
-    "North Sulawesi": (1.47, 124.84),
-    "North Sumatra": (3.59, 98.67),
-    "Papua": (-2.54, 140.71),
-    "Riau": (0.53, 101.45),
-    "Riau Islands": (0.92, 104.45),
-    "South Kalimantan": (-3.31, 114.59),
-    "South Papua": (-8.50, 140.40),
-    "South Sulawesi": (-5.14, 119.41),
-    "South Sumatra": (-2.99, 104.76),
-    "Southeast Sulawesi": (-3.99, 122.52),
-    "Southwest Papua": (-0.86, 131.25),
-    "Special Region of Yogyakarta": (-7.80, 110.37),
-    "West Java": (-6.91, 107.61),
-    "West Kalimantan": (-0.03, 109.34),
-    "West Nusa Tenggara": (-8.58, 116.10),
-    "West Papua": (-0.86, 134.08),
-    "West Sulawesi": (-2.67, 118.89),
-    "West Sumatra": (-0.95, 100.35),
-}
-
-DF_REGION_COORD_FALLBACK = {
-    "Sumatra": (-0.6, 101.2),
-    "Java": (-7.3, 110.2),
-    "Kalimantan": (0.3, 114.8),
-    "Sulawesi": (-1.3, 121.1),
-    "Papua": (-3.9, 136.5),
-    "Maluku Islands": (-3.2, 129.1),
-    "Nusa Tenggara": (-8.7, 117.8),
-}
+DF_REPORT_PROJECTS = get_df_report_provinces()
+DF_PROVINCE_COORD_FALLBACK = get_province_coords()
+DF_REGION_COORD_FALLBACK = get_region_coords()
 
 DF_COORD_ALIAS = {
     "jakarta special capital region": "dki jakarta",
@@ -269,9 +191,12 @@ def render_overview_section(filtered: pd.DataFrame) -> None:
             .sum(min_count=1)
             .sort_values("year")
         )
+        value_vars = ["committed_usd"]
+        if yearly["disbursed_usd"].notna().any():
+            value_vars.append("disbursed_usd")
         trend_long = yearly.melt(
             id_vars="year",
-            value_vars=["committed_usd", "disbursed_usd"],
+            value_vars=value_vars,
             var_name="metric",
             value_name="usd",
         )
@@ -280,7 +205,7 @@ def render_overview_section(filtered: pd.DataFrame) -> None:
             x="year",
             y="usd",
             color="metric",
-            labels={"year": "Year", "usd": "USD", "metric": "Series"},
+            labels={"year": "Year", "usd": "Nominal USD", "metric": "Series"},
         )
         fig.update_layout(legend_title_text="")
         _plotly_chart(fig)
